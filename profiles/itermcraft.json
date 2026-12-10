@@ -1,0 +1,11 @@
+{
+  "Profiles": [
+    {
+      "Name": "itermcraft",
+      "Guid": "0ECDE876-4BE5-491A-9967-D620336C55F1",
+      "Background Image Location": "/Users/jerry092383/Library/Application Support/iTerm2/itermcraft-backgrounds/iterm2_background.webp",
+      "Background Image Mode": 2,
+      "Blend": 0.3
+    }
+  ]
+}

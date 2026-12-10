@@ -1,0 +1,9 @@
+.DS_Store
+__pycache__/
+*.pyc
+
+# 本機專用、不同步的設定
+*.local.*
+
+# 私人或版權不明的背景圖，只留在本機
+backgrounds/private/
