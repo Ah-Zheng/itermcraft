@@ -49,21 +49,12 @@ itermcraft/
 2. 新腳本先放在 iTerm2 的 `Scripts/` 從選單手動執行，確認沒問題再移進本專案的 `scripts/AutoLaunch/`。
 3. 執行紀錄看 **Scripts → Manage → Console**。
 
-### agent_monitor.py：Claude Code 狀態分頁顏色
+### 統管所有 Claude Code session：用內建 Session Status
 
-監看所有 pane 裡的 Claude Code，依狀態改分頁顏色：
+iTerm2 3.7 起內建 [Session Status](https://iterm2.com/documentation-session-status.html)（中文介面為「工作階段狀態」）：分頁色點與副標題、Toolbelt 側欄清單（需要處理的排前面、附快捷鍵）、Cockpit 視窗與狀態通知。`⌘⇧B` 開 Toolbelt 後從 **Toolbelt** 選單勾選即可。
 
-| 狀態 | 顏色 | 意義 |
-|---|---|---|
-| `working` | 藍 | 正在跑 |
-| `waiting` | 黃 | 卡在權限確認或選項，等你回應 |
-| `done` | 綠 | 跑完了但你還沒切過去看，切到該 pane 後還原 |
-| `idle` | 原色 | 待命中 |
-
-- 狀態同時寫進 session 變數 `user.claudeState`，可在 Profile 的 **Badge** 填 `\(user.claudeState)` 顯示文字。
-- 判斷依據是 `~/.claude/sessions/<pid>.json` 的 status 加上畫面最後幾行的文字比對；Claude Code 介面文字改版後，要調整腳本裡的 `WAITING_PATTERNS`、`WORKING_PATTERNS`。
-- 腳本重啟時若分頁正處於改色狀態，原本的顏色會遺失，需手動在 **Edit Session** 重設。
-- 與 `claude_context.py` 共用程式碼，兩個檔案都要安裝。
+- 2026-12-11 實測（iTerm2 3.7.9）：組織設了 `allowManagedHooksOnly`、`settings.json` 裡官方整合的 `cc-status` hooks 不會執行，也沒有任何自製腳本，Claude Code 的 `working`／`waiting` 狀態仍會正確顯示，不需要自己偵測。
+- 曾做過自製偵測腳本 `agent_monitor.py`，確認內建功能可用後已移除（見 Git 歷史）。
 
 ### claude_context.py：Claude Code context 用量
 
