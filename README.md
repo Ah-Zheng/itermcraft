@@ -10,6 +10,7 @@ itermcraft/
 ├── scripts/AutoLaunch/    # Python API 腳本，連結到 iTerm2/Scripts/AutoLaunch/，隨 iTerm2 啟動
 ├── scripts/lib/           # AutoLaunch 腳本共用的模組（不會被連結、不會自動執行）
 ├── scripts/agy/           # agy 的自訂 statusLine 指令（由 install.sh 寫進 agy 設定，不會被連結）
+├── tests/                 # 用量解析的回歸測試，fixtures/ 存各版 CLI 的真實 /usage 輸出
 ├── colors/                # 配色檔 .itermcolors（手動匯入）
 ├── backgrounds/           # 背景圖，整個資料夾連結到 iTerm2/itermcraft-backgrounds
 │   └── private/           # 私人圖片，不進 Git
@@ -101,5 +102,6 @@ Claude Code 透過 `agy -p` 把 agy 當子代理呼叫時，前景仍是 Claude 
 - **`scripts/lib/`**：面板共用的模組，`install.sh` 不會把它連進 AutoLaunch，所以不會被 iTerm2 當成獨立腳本執行；`usage_panel.py` 透過軟連結的實際路徑找到它。
 - **限制**：
   - agy 的 context 在 agy 重畫狀態列時才更新；沒設 statusLine 時面板會提示。
-  - Claude `/usage` 的文字格式、agy `/usage` 與 statusLine 的 JSON 結構、Claude Code 的 transcript 格式都不是公開 API，改版後可能失效，失效時面板會顯示錯誤，細節看 **Scripts → Manage → Console**。
+  - Claude `/usage` 的文字格式、agy `/usage` 與 statusLine 的 JSON 結構、Claude Code 的 transcript 格式都不是公開 API，改版後可能失效，失效時面板會顯示錯誤（解析失敗會附上 CLI 版本），細節看 **Scripts → Manage → Console**。
+  - 格式改版時：把新版 `/usage` 輸出存進 `tests/fixtures/`、在 `tests/test_usage_parsers.py` 加上預期值，再跑 `python3 -m unittest discover tests` 修到新舊樣本都通過，步驟寫在測試檔開頭。
   - context 在每則回覆後才更新，`/compact` 後要等下一則回覆。

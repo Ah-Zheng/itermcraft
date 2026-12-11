@@ -5,6 +5,7 @@
   EXECUTABLE    要找的執行檔名稱
   EXTRA_PATHS   PATH 之外要多找的資料夾
   ARGS          執行參數
+  VERSION_ARGS  查版本的參數；解析失敗時把版本附在錯誤訊息裡，方便判斷是哪一版改了格式
   env()         子程序的環境變數（預設沿用目前的）
   parse(text)   回傳 (groups, report)；解析失敗丟 UsageError
 
@@ -21,6 +22,8 @@ import time
 REFRESH_SECONDS = int(os.environ.get("ITERMCRAFT_USAGE_REFRESH", "300"))
 # 單次執行用量指令的逾時（秒）
 RUN_TIMEOUT = 90
+# 解析失敗時查版本的逾時（秒）
+VERSION_TIMEOUT = 10
 # 超過這麼久沒有成功更新，就視為過期
 STALE_SECONDS = REFRESH_SECONDS * 3
 
@@ -41,6 +44,7 @@ class PolledUsage:
     EXECUTABLE = ""
     EXTRA_PATHS = ()
     ARGS = ()
+    VERSION_ARGS = ("--version",)
 
     def __init__(self):
         self.groups = []
@@ -80,7 +84,12 @@ class PolledUsage:
                 return
         async with self.lock:
             try:
-                self.groups, self.report = self.parse(await self._run())
+                text = await self._run()
+                try:
+                    groups, report = self.parse(text)
+                except UsageError as error:
+                    raise UsageError("{}\n（{} 版本：{}）".format(error, self.NAME, await self._version()))
+                self.groups, self.report = groups, report
             except UsageError as error:
                 self.error = str(error)
                 print(self.error)
@@ -117,6 +126,29 @@ class PolledUsage:
             raise UsageError("{} 失敗（exit {}）：{}".format(
                 command, proc.returncode, err.decode("utf-8", "replace").strip()))
         return text
+
+    async def _version(self):
+        """回傳 CLI 版本字串的第一行；查不到就回傳「未知」，不讓查版本本身再丟錯。"""
+        executable = self.find_executable()
+        if not executable:
+            return "未知"
+        proc = None
+        try:
+            proc = await asyncio.create_subprocess_exec(
+                executable, *self.VERSION_ARGS,
+                stdin=asyncio.subprocess.DEVNULL,
+                stdout=asyncio.subprocess.PIPE,
+                stderr=asyncio.subprocess.DEVNULL,
+                env=self.env(),
+            )
+            out, _ = await asyncio.wait_for(proc.communicate(), VERSION_TIMEOUT)
+        except (OSError, asyncio.TimeoutError):
+            if proc and proc.returncode is None:
+                proc.kill()
+                await proc.wait()
+            return "未知"
+        lines = out.decode("utf-8", "replace").strip().splitlines()
+        return lines[0] if lines else "未知"
 
     async def poll_forever(self):
         while True:

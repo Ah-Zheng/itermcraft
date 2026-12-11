@@ -1,0 +1,14 @@
+You are currently using your subscription to power your Claude Code usage
+
+Current session: 3% used · 16m of 5h · resets Dec 12 at 4:40am (Asia/Taipei)
+Current week (all models): 3% used · day 3 of 7 · resets Dec 16 at 12am (Asia/Taipei)
+
+What's contributing to your usage?
+Approximate · sessions on this machine only · shares overlap
+
+Last 7d · 165 requests · 12 sessions
+  50%  Turn off skills you don't use · 13k tokens per request
+  22%  Run /video-flow on a cheaper model
+  12%  Check which model "idea-researcher" subagents use
+  Top skills: /video-flow 22%
+  Top subagents: idea-researcher 12%, video-flow 3%
