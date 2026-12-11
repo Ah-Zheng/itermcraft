@@ -19,9 +19,9 @@
                 "base: compression resistance": 1,
                 "shared text color": {
                   "Color Space": "P3",
-                  "Red Component": 0.86000317335128784,
+                  "Red Component": 0.8600031733512878,
                   "Green Component": 0.6414334774017334,
-                  "Blue Component": 0.63590961694717407,
+                  "Blue Component": 0.6359096169471741,
                   "Alpha Component": 1
                 }
               },
@@ -32,22 +32,6 @@
                 "auto-rainbow style": 0,
                 "draw separator between status bar and terminal": false
               }
-            }
-          },
-          {
-            "class": "iTermStatusBarRPCProvidedTextComponent",
-            "configuration": {
-              "knobs": {
-                "window": ""
-              },
-              "registration request v2": "Cg5jbGF1ZGVfY29udGV4dBIHCgVrbm9icxIJCgdqb2JfcGlkEgsKCXNoZWxsX3BpZCISCgdqb2JfcGlkEgdqb2JQaWQ/IhEKCXNoZWxsX3BpZBIEcGlkPygDQvQBCg5DbGF1ZGUgQ29udGV4dBI46aGv56S65q2kIHBhbmUg5LitIENsYXVkZSBDb2RlIOeahCBjb250ZXh0IHdpbmRvdyDnlKjph48aSAovQ29udGV4dCDkuIrpmZDvvIjnlZnnqbrkvp3mqKHlnovoh6rli5XliKTmlrfvvIkQAhoHMTAwMDAwMCICIiIqBndpbmRvdyI48J+foiBPcHVzIDUuNSDilpPilpPilpPilpHilpHilpHilpHilpHilpHilpEgMzQlIMK3IDM0MGstAAAAQDIdY29tLml0ZXJtY3JhZnQuY2xhdWRlLWNvbnRleHRAAA=="
-            }
-          },
-          {
-            "class": "iTermStatusBarRPCProvidedTextComponent",
-            "configuration": {
-              "knobs": {},
-              "registration request v2": "CgxjbGF1ZGVfdXNhZ2USBwoFa25vYnMoA0KkAQoMQ2xhdWRlIFVzYWdlEkzpoa/npLogQ2xhdWRlIOiogumWseeahCA1IOWwj+aZguiIhyA3IOWkqeeUqOmHj++8iOS+huiHqiBjbGF1ZGUgLXAgL3VzYWdl77yJIiI1aCDwn5+hNTklIOKGuzE6NTBwbSDCtyA3ZCDwn5+iMTAlLQAAIEEyG2NvbS5pdGVybWNyYWZ0LmNsYXVkZS11c2FnZUAA"
             }
           }
         ],

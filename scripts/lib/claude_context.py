@@ -1,5 +1,4 @@
-#!/usr/bin/env python3
-"""iTerm2 狀態列元件：顯示目前 pane 裡 Claude Code 的 context window 用量。
+"""計算某個 pane 裡 Claude Code 的 context window 用量（供 claude_panel.py 使用）。
 
 資料來源（不需要改 Claude Code 設定）：
   1. pane 的前景程式 PID（iTerm2 變數 jobPid）
@@ -9,9 +8,6 @@
 
 注意：以上是 Claude Code 的內部檔案格式，不是公開 API，改版後可能要跟著調整。
 用量在每則回覆寫入 transcript 後才更新；/compact 後要等下一則回覆才會反映。
-
-安裝：Settings → Profiles → Session → Status bar enabled → Configure Status Bar，
-把「Claude Context」元件拖進去。
 """
 
 import glob
@@ -21,8 +17,6 @@ import re
 import subprocess
 
 CLAUDE_DIR = os.environ.get("ITERMCRAFT_CLAUDE_DIR", os.path.expanduser("~/.claude"))
-# 設為 True 時，每次更新都把收到的 PID 與輸出印到 Scripts → Manage → Console
-DEBUG = False
 
 DEFAULT_WINDOW = 1_000_000
 SMALL_WINDOW = 200_000
@@ -37,9 +31,6 @@ SMALL_WINDOW_PREFIXES = (
     "claude-opus-4-2",  # claude-opus-4-2025xxxx
 )
 
-WARN_PCT = 50
-DANGER_PCT = 80
-BAR_WIDTH = 10
 TAIL_CHUNK = 256 * 1024
 MAX_SCAN_BYTES = 16 * 1024 * 1024
 
@@ -168,26 +159,34 @@ def format_tokens(tokens):
     return "{}k".format(round(tokens / 1000))
 
 
-def render(job_pid, shell_pid, window_override=0):
+def context_info(job_pid, shell_pid, window_override=0):
+    """回傳此 pane 的 Claude context 資訊；pane 裡沒有 Claude Code 時回傳 None。
+
+    回傳 dict：busy（是否正在工作）、以及有 usage 時的
+    model、model_name、tokens、tokens_text、window、window_text、pct。
+    """
     session = find_session(job_pid, shell_pid)
     if not session:
-        return ""
-    busy = "⚙︎ " if session.get("status") == "busy" else ""
+        return None
+    info = {"busy": session.get("status") == "busy"}
 
     transcript = find_transcript(session["sessionId"])
     usage = last_usage(transcript) if transcript else None
     if not usage:
-        return "{}Claude —".format(busy)
+        return info
 
     model, tokens = usage
     window = context_window(model, window_override)
-    pct = min(100, round(tokens * 100 / window))
-    level = "🔴" if pct >= DANGER_PCT else "🟡" if pct >= WARN_PCT else "🟢"
-    filled = min(BAR_WIDTH, round(pct * BAR_WIDTH / 100))
-    bar = "▓" * filled + "░" * (BAR_WIDTH - filled)
-    return "{}{} {} {} {}% · {}".format(
-        busy, level, short_model_name(model), bar, pct, format_tokens(tokens)
+    info.update(
+        model=model,
+        model_name=short_model_name(model),
+        tokens=tokens,
+        tokens_text=format_tokens(tokens),
+        window=window,
+        window_text=format_tokens(window),
+        pct=min(100, round(tokens * 100 / window)),
     )
+    return info
 
 
 def to_pid(value):
@@ -204,46 +203,3 @@ def parse_window(text):
     except ValueError:
         return 0
     return value if value > 0 else 0
-
-
-def main():
-    import iterm2
-
-    async def run(connection):
-        component = iterm2.StatusBarComponent(
-            short_description="Claude Context",
-            detailed_description="顯示此 pane 中 Claude Code 的 context window 用量",
-            knobs=[
-                iterm2.StringKnob(
-                    "Context 上限（留空依模型自動判斷）", "1000000", "", "window"
-                ),
-            ],
-            exemplar="🟢 Opus 5.5 ▓▓▓░░░░░░░ 34% · 340k",
-            update_cadence=2,
-            identifier="com.itermcraft.claude-context",
-        )
-
-        @iterm2.StatusBarRPC
-        async def claude_context(
-            knobs,
-            job_pid=iterm2.Reference("jobPid?"),
-            shell_pid=iterm2.Reference("pid?"),
-        ):
-            try:
-                text = render(
-                    to_pid(job_pid), to_pid(shell_pid), parse_window(knobs.get("window", ""))
-                )
-            except Exception as error:  # 錯誤只會出現在 Console，狀態列顯示提示
-                print("render 失敗 job_pid={!r} shell_pid={!r}: {!r}".format(job_pid, shell_pid, error))
-                return "Claude ⚠︎"
-            if DEBUG:
-                print("job_pid={!r} shell_pid={!r} → {!r}".format(job_pid, shell_pid, text))
-            return text
-
-        await component.async_register(connection, claude_context)
-
-    iterm2.run_forever(run)
-
-
-if __name__ == "__main__":
-    main()

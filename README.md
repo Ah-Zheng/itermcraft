@@ -8,6 +8,7 @@
 itermcraft/
 ├── profiles/              # Dynamic Profiles（JSON），連結到 iTerm2/DynamicProfiles/
 ├── scripts/AutoLaunch/    # Python API 腳本，連結到 iTerm2/Scripts/AutoLaunch/，隨 iTerm2 啟動
+├── scripts/lib/           # AutoLaunch 腳本共用的模組（不會被連結、不會自動執行）
 ├── colors/                # 配色檔 .itermcolors（手動匯入）
 ├── backgrounds/           # 背景圖，整個資料夾連結到 iTerm2/itermcraft-backgrounds
 │   └── private/           # 私人圖片，不進 Git
@@ -32,7 +33,13 @@ itermcraft/
 - 每個 Profile 必須有 `Name` 和唯一的 `Guid`。新增 Profile 時用 `uuidgen` 產生新的 Guid。
 - 沒寫的欄位會從預設 Profile 繼承；可用 `Dynamic Profile Parent Name` 指定別的父 Profile。
 - 在 Settings 介面修改 Dynamic Profile，預設**不會寫回** JSON 檔。建議先在一般 Profile 調好，再用 **Other Actions → Save Profile as JSON** 匯出，把要的欄位整理進 `profiles/`。
-- **不要**在介面上把 Dynamic Profile 標記為可寫（`Rewritable`）。實測 iTerm2 寫回時只留下少數欄位，背景圖、狀態列等設定會從 JSON 檔消失。
+- **不要**在介面上把 Dynamic Profile 標記為可寫（`Rewritable`）。實測 iTerm2 寫回時只留下少數欄位，背景圖、狀態列等設定會從 JSON 檔消失。要改設定就直接改 `profiles/` 裡的 JSON。
+- **已經被寫回時**：只 `git checkout` 不夠，iTerm2 記憶體裡的 profile 仍是可寫，重新讀取時會再寫回一次。正確順序：
+  1. `rm ~/Library/Application\ Support/iTerm2/DynamicProfiles/<檔名>.json`（只刪連結，讓 iTerm2 忘掉這個 profile）
+  2. `git checkout profiles/<檔名>.json`
+  3. `./install.sh` 重新連結
+  - 如果這個 profile 原本是預設 profile，第 1 步會讓預設改成別的 profile，要再設回來。
+- 改了專案裡的 JSON 但 iTerm2 沒反應時，`touch -h` 一下 `DynamicProfiles/` 裡的軟連結：iTerm2 監看的是該資料夾，改軟連結指向的檔案不一定會觸發重新讀取。
 - 各台 Mac 的帳號名稱不同，路徑一律用 `~/` 開頭，不要寫 `/Users/帳號/`。背景圖路徑已實測可用 `~`；其他欄位（例如初始目錄）要用之前先實測。
 
 ## 背景圖
@@ -56,28 +63,22 @@ iTerm2 3.7 起內建 [Session Status](https://iterm2.com/documentation-session-s
 - 2026-12-11 實測（iTerm2 3.7.9）：組織設了 `allowManagedHooksOnly`、`settings.json` 裡官方整合的 `cc-status` hooks 不會執行，也沒有任何自製腳本，Claude Code 的 `working`／`waiting` 狀態仍會正確顯示，不需要自己偵測。
 - 曾做過自製偵測腳本 `agent_monitor.py`，確認內建功能可用後已移除（見 Git 歷史）。
 
-### claude_context.py：Claude Code context 用量
+### claude_panel.py：Toolbelt 的 Claude 面板
 
-在每個 pane 的狀態列顯示該 pane 裡 Claude Code 的 context 用量，例如 `⚙︎ 🟢 Opus 5.5 ▓░░░░░░░░░ 7% · 69k`。
+在 Toolbelt 側欄顯示 Claude 訂閱的 **5 小時／7 天用量**，以及**目前焦點 pane** 裡 Claude Code 的 **context 用量**。
 
-- **啟用**：itermcraft profile 已內建狀態列版面（工作目錄 + Claude Context），腳本在跑就會顯示，用 **Profiles → itermcraft** 開新分頁即可。其他 profile 要用時，到 Settings → Profiles → Session → 勾選 **Status bar enabled** → **Configure Status Bar**，把 **Claude Context** 拖進去。split pane 各自顯示自己的 Claude。
-- **改設定後沒生效**：profile 的修改不會套用到改之前就開著、或用 **Edit Session…** 單獨改過的 pane，開新分頁即可，不用重開 iTerm2。
-- **顯示**：`⚙︎` 代表 Claude 正在工作；🟢 未滿 50%、🟡 50% 以上、🔴 80% 以上。沒在跑 Claude 的 pane 不顯示。
-- **原理**：由 pane 前景程式的 PID 對到 `~/.claude/sessions/<pid>.json`，再讀 `~/.claude/projects/*/<sessionId>.jsonl` 最後一則主對話回覆的 usage。不需要改 Claude Code 設定（statusLine 被組織鎖住也能用）。
+- **開啟**：`⌘⇧B` 打開 Toolbelt，從選單 **Toolbelt** 勾選 **Claude**。
+- **顯示**：
+  - 訂閱用量：5 小時與 7 天（所有模型）的使用率進度條與重置時間。按「更新」會立即重新讀取；底下可展開完整 `/usage` 報告，包含近 24 小時／7 天的 token 主要花在哪裡。
+  - 目前 pane 的 context：模型、使用率、已用／上限 token，Claude 正在工作時標示 `⚙︎ 工作中`。切換 pane 後約 2 秒內更新。
+  - 顏色：綠色未滿 50%、黃色 50% 以上、紅色 80% 以上。
+- **原理**：
+  - 5h／7d：每 5 分鐘在背景跑一次 `claude -p /usage` 並解析輸出（`scripts/lib/claude_usage.py`）。`/usage` 是本機指令，不會呼叫模型、不耗 token（已實測：連跑兩次，request 計數不變）。iTerm2 內建的 AI Usage 元件只顯示週用量，會丟掉 `Current session` 那行，所以另外做。
+  - context：由 pane 前景程式的 PID 對到 `~/.claude/sessions/<pid>.json`，再讀 `~/.claude/projects/*/<sessionId>.jsonl` 最後一則主對話回覆的 usage（`scripts/lib/claude_context.py`）。
+  - 面板本身是只聽 `127.0.0.1` 的小型 HTTP server，網址帶每次啟動隨機產生的 token，再用 `async_register_web_view_tool` 註冊成 Toolbelt 工具。
+  - 都不需要 hook 或 statusLine，組織鎖住也能用。
+- **環境變數**：`ITERMCRAFT_USAGE_REFRESH`（5h／7d 更新間隔秒數，預設 300）、`ITERMCRAFT_CONTEXT_WINDOW`（手動指定 context 上限，預設依模型判斷：4.6 之後 1M，更舊 200K）。
+- **`scripts/lib/`**：面板共用的模組，`install.sh` 不會把它連進 AutoLaunch，所以不會被 iTerm2 當成獨立腳本執行；`claude_panel.py` 透過軟連結的實際路徑找到它。
 - **限制**：
-  - 讀的是 Claude Code 內部檔案格式，改版後可能失效，失效時看 Console 的錯誤。
-  - 用量在每則回覆後才更新，`/compact` 後要等下一則回覆。
-  - context 上限依模型自動判斷（4.6 之後 1M，更舊 200K），數字與 `/context` 對不上時，在元件設定的「Context 上限」手動填入。
-
-### claude_usage.py：Claude 訂閱 5 小時／7 天用量
-
-在狀態列顯示訂閱用量，例如 `5h 🟡59% ↻1:50pm · 7d 🟢10%`。
-
-- **啟用**：itermcraft profile 的狀態列版面已內建（工作目錄 + Claude Context + Claude Usage），腳本在跑就會顯示。其他 profile 要用時，到 **Configure Status Bar** 把 **Claude Usage** 拖進去。
-- **改 profile 的狀態列版面**：直接改 `profiles/itermcraft.json`，不要在介面上改（見上方 Dynamic Profiles 注意事項）。自訂元件那段 `registration request v2` 是 iTerm2 的 `RPCRegistrationRequest`（protobuf）經 base64 編碼的結果，內容要和腳本裡 `StatusBarComponent` 的註冊參數一致。
-- **顯示**：`5h` 是目前 session（5 小時）用量，`↻` 後面是重置時間；`7d` 是本週所有模型的用量。🟢 未滿 50%、🟡 50% 以上、🔴 80% 以上。超過 3 個更新週期沒成功更新，會在後面標 `(舊)`。
-- **點一下**：立即更新，並跳出完整的 `/usage` 報告，包含近 24 小時／7 天的 token 主要花在哪裡。
-- **原理**：每 5 分鐘在背景跑一次 `claude -p /usage` 並解析輸出，所有 pane 共用同一份結果。`/usage` 是本機指令，不會呼叫模型、不耗 token（已實測：連跑兩次，request 計數不變）。不需要 hook 或 statusLine。
-- **更新間隔**：用環境變數 `ITERMCRAFT_USAGE_REFRESH`（秒）調整，預設 300。
-- **為什麼不用內建的 AI Usage 元件**：iTerm2 內建的 `claude_usage.sh` 只顯示週用量，會刻意丟掉 `Current session` 那行（它認為 session limit 已經取消），但實際上還有。
-- **限制**：解析的是 `/usage` 給人看的文字格式，改版後可能失效，失效時狀態列顯示 `Claude 用量 ⚠︎`，原因看 Console 或點元件查看。
+  - `/usage` 的文字格式與 Claude Code 的 transcript 格式都不是公開 API，改版後可能失效，失效時面板會顯示錯誤，細節看 **Scripts → Manage → Console**。
+  - context 在每則回覆後才更新，`/compact` 後要等下一則回覆。
