@@ -72,7 +72,7 @@ iTerm2 3.7 起內建 [Session Status](https://iterm2.com/documentation-session-s
 | pane 在跑 | 顯示 |
 |---|---|
 | Claude Code | Claude 訂閱的 **5 小時／7 天用量** + 該 pane 的 **context 用量** |
-| agy（Antigravity CLI） | 目前所用模型那一組（Gemini 或 Claude and GPT）的 **5 小時／7 天額度** + 該 pane 的 **context 用量**（需設定 statusLine，見下方） |
+| agy（Antigravity CLI） | 各模型分組（Gemini、Claude and GPT）的 **5 小時／7 天額度**，目前所用模型那組排最前面並標示「使用中」 + 該 pane 的 **context 用量**（需設定 statusLine，見下方） |
 | 其他 | 不顯示用量 |
 
 Claude Code 透過 `agy -p` 把 agy 當子代理呼叫時，前景仍是 Claude Code，所以顯示 Claude。
@@ -88,7 +88,7 @@ Claude Code 透過 `agy -p` 把 agy 當子代理呼叫時，前景仍是 Claude 
   - 判斷 pane：先找 Claude Code 的 session 檔；找不到時，前景程式名稱（iTerm2 的 `jobName`）或其子程序是 `agy` 就當成 agy。
   - 兩邊的背景輪詢骨架共用 `scripts/lib/usage_poll.py`。
   - Claude 的 context：由 pane 前景程式的 PID 對到 `~/.claude/sessions/<pid>.json`，再讀 `~/.claude/projects/*/<sessionId>.jsonl` 最後一則主對話回覆的 usage（`scripts/lib/claude_context.py`）。
-  - agy 的額度分組：`/usage` 每組附有模型清單，拿 statusLine 回報的模型名稱（去掉 `(Medium)` 這類思考強度）比對，只顯示該組；還不知道模型或比對不到時顯示全部。
+  - agy 的額度分組：`/usage` 每組附有模型清單，拿 statusLine 回報的模型名稱（去掉 `(Medium)` 這類思考強度）比對，把該組排到最前面並標示「使用中」；還不知道模型或比對不到時照原順序、不標示。
   - agy 的 context：agy 不會留下以 PID 命名的 session 檔，改由自訂 statusLine 指令 `scripts/agy/statusline.py` 接收 agy 傳來的 JSON，以父程序（即 agy）的 PID 寫一份精簡快取到 `~/Library/Caches/itermcraft/agy-statusline/<pid>.json`，面板再用 pane 的 PID 讀回（`scripts/lib/agy_context.py`）。快取只留模型、context 數字與狀態，payload 裡的 email 等不會寫入；已結束的 agy 留下的檔案會自動清掉。
   - 面板本身是只聽 `127.0.0.1` 的小型 HTTP server，網址帶每次啟動隨機產生的 token，再用 `async_register_web_view_tool` 註冊成 Toolbelt 工具。
   - Claude 那邊不需要 hook 或 statusLine，組織鎖住也能用。

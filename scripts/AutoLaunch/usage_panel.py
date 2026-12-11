@@ -52,6 +52,8 @@ PAGE = r"""<!DOCTYPE html>
   .sub { color: var(--muted); font-size: 11px; }
   .item { margin-bottom: 10px; }
   .group { margin: 2px 0 6px; }
+  .badge { margin-left: 6px; padding: 0 5px; border-radius: 3px; font-size: 10px; font-weight: 600;
+           color: var(--ok); border: 1px solid currentColor; }
   .msg { color: var(--muted); }
   .error { color: var(--danger); white-space: pre-wrap; }
   .busy { color: var(--warn); }
@@ -101,7 +103,11 @@ function renderUsage(u) {
   const box = $("usage");
   box.replaceChildren();
   for (const g of u.groups) {
-    if (g.name) box.append(el("div", "label group", g.name));
+    if (g.name) {
+      const head = el("div", "label group", g.name);
+      if (g.active) head.append(el("span", "badge", "使用中"));
+      box.append(head);
+    }
     for (const m of g.meters) box.append(meter(m.label, m.pct, m.reset ? "重置：" + m.reset : ""));
   }
   if (!u.groups.length) box.append(el("p", u.error ? "error" : "msg", u.error || "第一次讀取中，約需數秒…"));
@@ -254,8 +260,8 @@ def main():
                 tool, context = None, None
             usage = usages[tool].snapshot() if tool else None
             if tool == "agy" and context:
-                # agy 的額度分好幾組，只顯示這個 pane 目前所用模型的那一組
-                usage["groups"] = agy_usage.groups_for_model(usage["groups"], context.get("model_name"))
+                # agy 的額度分好幾組，這個 pane 目前所用模型的那一組排最前面並標示使用中
+                usage["groups"] = agy_usage.mark_active_group(usage["groups"], context.get("model_name"))
             return {"tool": tool, "usage": usage, "context": context}
 
         def on_refresh(tool):

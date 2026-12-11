@@ -84,13 +84,13 @@ def group_models(group):
     return [m.strip() for m in match.group(1).split(",") if m.strip()] if match else []
 
 
-def groups_for_model(groups, model_name):
-    """只留目前模型所屬的分組；比對不到（或還不知道模型）就全部保留。"""
+def mark_active_group(groups, model_name):
+    """全部分組都保留，目前模型所屬的分組排最前面並標上 active；比對不到（或還不知道模型）就照原順序。"""
     if not model_name:
         return groups
     names = {model_name, EFFORT_SUFFIX_RE.sub("", model_name)}
-    matched = [g for g in groups if names & set(g.get("models", []))]
-    return matched or groups
+    marked = [dict(g, active=bool(names & set(g.get("models", [])))) for g in groups]
+    return sorted(marked, key=lambda g: not g["active"])
 
 
 class AgyUsageState(PolledUsage):
