@@ -3,6 +3,33 @@
     {
       "Name": "itermcraft",
       "Guid": "0ECDE876-4BE5-491A-9967-D620336C55F1",
+      "Triggers": [
+        {
+          "action": "iTermEnterWorkgroupTrigger",
+          "contentregex": "",
+          "disabled": false,
+          "eventParams": {
+            "jobName": "claude"
+          },
+          "matchType": 113,
+          "parameter": "builtin.claudeCode",
+          "partial": false,
+          "regex": ""
+        },
+        {
+          "action": "iTermExitWorkgroupTrigger",
+          "contentregex": "",
+          "disabled": false,
+          "eventParams": {
+            "jobName": "claude",
+            "leaderOnly": true
+          },
+          "matchType": 114,
+          "parameter": "",
+          "partial": false,
+          "regex": ""
+        }
+      ],
       "Background Image Location": "~/Library/Application Support/iTerm2/itermcraft-backgrounds/iterm2_background.webp",
       "Background Image Mode": 2,
       "Blend": 0.3,

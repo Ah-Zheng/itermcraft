@@ -10,7 +10,8 @@ itermcraft/
 ├── scripts/AutoLaunch/    # Python API 腳本，連結到 iTerm2/Scripts/AutoLaunch/，隨 iTerm2 啟動
 ├── scripts/lib/           # AutoLaunch 腳本共用的模組（不會被連結、不會自動執行）
 ├── scripts/agy/           # agy 的自訂 statusLine 指令（由 install.sh 寫進 agy 設定，不會被連結）
-├── tests/                 # 用量解析的回歸測試，fixtures/ 存各版 CLI 的真實 /usage 輸出
+├── scripts/sync-workgroup-triggers.py  # 比對／同步 profile 的 Claude Code Workgroup triggers
+├── tests/                 # 回歸測試：用量解析（fixtures/ 存各版 CLI 的真實 /usage 輸出）、Workgroup triggers
 ├── colors/                # 配色檔 .itermcolors（手動匯入）
 ├── backgrounds/           # 背景圖，整個資料夾連結到 iTerm2/itermcraft-backgrounds
 │   └── private/           # 私人圖片，不進 Git
@@ -65,6 +66,17 @@ iTerm2 3.7 起內建 [Session Status](https://iterm2.com/documentation-session-s
 
 - 2026-12-11 實測（iTerm2 3.7.9）：組織設了 `allowManagedHooksOnly`、`settings.json` 裡官方整合的 `cc-status` hooks 不會執行，也沒有任何自製腳本，Claude Code 的 `working`／`waiting` 狀態仍會正確顯示，不需要自己偵測。
 - 曾做過自製偵測腳本 `agent_monitor.py`，確認內建功能可用後已移除（見 Git 歷史）。
+
+### Claude Code Workgroup：跑 claude 時自動進入
+
+iTerm2 3.7 的 [Workgroups](https://iterm2.com/documentation-workgroups.html) 把主 session、diff viewer、code review session 綁成一組。`profiles/itermcraft.json` 已內建 Enter/Exit Workgroup triggers，前景程式是 `claude` 時自動進入、結束時退出。
+
+- **每台 Mac 先裝一次整合**：**iTerm2 → Install Claude Code Integration**。workgroup（ID 固定為 `builtin.claudeCode`）與 Claude Code hook 是各台各自安裝的，profile 裡的 triggers 只負責觸發。
+- **為什麼 triggers 寫在 JSON 裡**：itermcraft 是非 Rewritable 的 Dynamic Profile，安裝精靈加的 triggers 只存在記憶體，重新讀取 JSON 時就消失。
+- **iTerm2 改版後不會自動進入時**：triggers 是 iTerm2 內部格式，可能隨版本改變。
+  1. **iTerm2 → Reinstall Claude Code Integration**，選 profile 時勾 `Default`（一般 profile，iTerm2 會存下最新格式）
+  2. `scripts/sync-workgroup-triggers.py` 比對差異，`--write` 寫進 JSON（只換 Workgroup triggers，其他 triggers 保留）
+  3. `python3 -m unittest discover tests` 後 commit
 
 ### usage_panel.py：Toolbelt 的 Claude／agy 用量面板
 
