@@ -9,7 +9,7 @@ itermcraft/
 ├── profiles/              # Dynamic Profiles（JSON），連結到 iTerm2/DynamicProfiles/
 ├── scripts/AutoLaunch/    # Python API 腳本，連結到 iTerm2/Scripts/AutoLaunch/，隨 iTerm2 啟動
 ├── scripts/lib/           # AutoLaunch 腳本共用的模組（不會被連結、不會自動執行）
-├── scripts/agy/           # agy 的自訂 statusLine 指令（在 agy 裡手動設定，不會被連結）
+├── scripts/agy/           # agy 的自訂 statusLine 指令（由 install.sh 寫進 agy 設定，不會被連結）
 ├── colors/                # 配色檔 .itermcolors（手動匯入）
 ├── backgrounds/           # 背景圖，整個資料夾連結到 iTerm2/itermcraft-backgrounds
 │   └── private/           # 私人圖片，不進 Git
@@ -21,12 +21,13 @@ itermcraft/
 ```bash
 ./install.sh --dry-run   # 先看會做什麼
 ./install.sh             # 安裝
-./install.sh --uninstall # 移除本專案建立的軟連結
+./install.sh --uninstall # 移除本專案建立的軟連結、還原 agy statusLine
 ```
 
 - 安裝腳本只會對 `profiles/`、`scripts/AutoLaunch/` 裡的**個別檔案**建軟連結，不會覆蓋整個資料夾。
 - `backgrounds/` 則是整個資料夾連結到 `~/Library/Application Support/iTerm2/itermcraft-backgrounds`。
 - 目標位置已有同名檔案時，會先改名成 `*.bak.時間戳` 備份。
+- 有安裝 agy 時，會把 `~/.gemini/antigravity-cli/settings.json` 的 `statusLine` 指向本專案的 `scripts/agy/statusline.py`（Usage 面板的 agy context 用），改之前同樣備份成 `*.bak.時間戳`。已經設了別的自訂 statusLine 就不覆蓋，只提醒；指向舊位置的 itermcraft `statusline.py`（例如專案搬家）會自動改到新位置。還沒裝 agy 就略過，裝好後再跑一次即可。
 - 配色檔不會自動安裝，需要在 **Settings → Profiles → Colors** 的 **Color Presets…** 選單手動匯入 `.itermcolors`。（[Colors 設定](https://iterm2.com/documentation-preferences-profiles-colors.html)）
 
 ## Dynamic Profiles 注意事項
@@ -92,7 +93,7 @@ Claude Code 透過 `agy -p` 把 agy 當子代理呼叫時，前景仍是 Claude 
   - 面板本身是只聽 `127.0.0.1` 的小型 HTTP server，網址帶每次啟動隨機產生的 token，再用 `async_register_web_view_tool` 註冊成 Toolbelt 工具。
   - Claude 那邊不需要 hook 或 statusLine，組織鎖住也能用。
 - **環境變數**：`ITERMCRAFT_USAGE_REFRESH`（Claude 與 agy 用量的更新間隔秒數，預設 300）、`ITERMCRAFT_CONTEXT_WINDOW`（手動指定 context 上限，預設依模型判斷：4.6 之後 1M，更舊 200K）。
-- **agy 的 statusLine 設定**（agy context 才需要）：在 agy 裡執行一次
+- **agy 的 statusLine 設定**（agy context 才需要）：`install.sh` 會自動設定（見〈安裝〉）；要手動設定的話，在 agy 裡執行一次
   ```
   /statusline <專案路徑>/scripts/agy/statusline.py
   ```
