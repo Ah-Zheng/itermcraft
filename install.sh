@@ -83,7 +83,7 @@ for mapping in "${MAPPINGS[@]}"; do
     shopt -s nullglob
     for src in "$src_dir"/*; do
         name="$(basename "$src")"
-        [[ "$name" == .* ]] && continue
+        [[ "$name" == .* || "$name" == __pycache__ ]] && continue
         dest="$dest_dir/$name"
 
         if [[ "$MODE" == "uninstall" ]]; then
