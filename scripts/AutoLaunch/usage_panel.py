@@ -147,8 +147,8 @@ async function tick() {
     tool = d.tool;
     $("none").hidden = !!tool;
     $("usage-section").hidden = !tool;
-    $("context-section").hidden = false;
-    if (!tool) { $("report-section").hidden = true; return; }
+    $("context-section").hidden = !tool;
+    if (!tool) { $("report-section").hidden = true; $("context").replaceChildren(); return; }
     $("usage-title").textContent = TITLES[tool];
     renderUsage(d.usage);
     renderContext(d.context);
@@ -272,8 +272,19 @@ def main():
             async with iterm2.FocusMonitor(connection) as monitor:
                 while True:
                     update = await monitor.async_get_next_update()
+                    session = None
+                    # 同一分頁內換 pane、換分頁、換視窗是三種不同事件，都要跟著切換
                     if update.active_session_changed:
                         focus["session_id"] = update.active_session_changed.session_id
+                        continue
+                    if update.selected_tab_changed:
+                        tab = app.get_tab_by_id(update.selected_tab_changed.tab_id)
+                        session = tab and tab.current_session
+                    elif update.window_changed:
+                        window = app.get_window_by_id(update.window_changed.window_id)
+                        session = window and window.current_tab and window.current_tab.current_session
+                    if session:
+                        focus["session_id"] = session.session_id
 
         panel = PanelServer(get_data, on_refresh)
         await panel.start()

@@ -10,10 +10,12 @@
 用量在每則回覆寫入 transcript 後才更新；/compact 後要等下一則回覆才會反映。
 """
 
+import ctypes
 import glob
 import json
 import os
 import re
+import struct
 import subprocess
 
 CLAUDE_DIR = os.environ.get("ITERMCRAFT_CLAUDE_DIR", os.path.expanduser("~/.claude"))
@@ -38,6 +40,27 @@ MAX_SCAN_BYTES = 16 * 1024 * 1024
 _usage_cache = {}
 
 
+_PROC_PIDTBSDINFO = 3
+_BSDINFO_SIZE = 136  # sizeof(struct proc_bsdinfo)
+_START_OFFSET = 120  # pbi_start_tvsec、pbi_start_tvusec（各 uint64）
+_libproc = None
+
+
+def process_start_time(pid):
+    """用 libproc 的 proc_pidinfo 取行程啟動時間（epoch 秒）；查不到回傳 None。"""
+    global _libproc
+    try:
+        if _libproc is None:
+            _libproc = ctypes.CDLL("/usr/lib/libproc.dylib", use_errno=True)
+        buf = ctypes.create_string_buffer(_BSDINFO_SIZE)
+        if _libproc.proc_pidinfo(pid, _PROC_PIDTBSDINFO, ctypes.c_uint64(0), buf, _BSDINFO_SIZE) != _BSDINFO_SIZE:
+            return None
+    except OSError:
+        return None
+    sec, usec = struct.unpack_from("<QQ", buf.raw, _START_OFFSET)
+    return sec + usec / 1e6
+
+
 def load_session(pid):
     """讀 ~/.claude/sessions/<pid>.json；不是 Claude Code 的 PID 就回傳 None。"""
     if not pid:
@@ -46,9 +69,15 @@ def load_session(pid):
     try:
         with open(path, encoding="utf-8") as f:
             data = json.load(f)
+            mtime = os.fstat(f.fileno()).st_mtime
     except (OSError, ValueError):
         return None
     if data.get("pid") != pid or not data.get("sessionId"):
+        return None
+    # Claude Code 異常結束時會留下 session 檔，PID 之後可能被別的程式（例如 kubectl）重用。
+    # session 檔是 Claude 行程自己寫的，修改時間不會早於行程啟動；早於就是別人留下的殘檔。
+    started = process_start_time(pid)
+    if started is None or mtime < started:
         return None
     return data
 
