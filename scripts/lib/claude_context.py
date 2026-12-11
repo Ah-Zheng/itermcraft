@@ -1,4 +1,4 @@
-"""計算某個 pane 裡 Claude Code 的 context window 用量（供 claude_panel.py 使用）。
+"""計算某個 pane 裡 Claude Code 的 context window 用量（供 usage_panel.py 使用）。
 
 資料來源（不需要改 Claude Code 設定）：
   1. pane 的前景程式 PID（iTerm2 變數 jobPid）

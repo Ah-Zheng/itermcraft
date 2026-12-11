@@ -9,6 +9,7 @@ itermcraft/
 ├── profiles/              # Dynamic Profiles（JSON），連結到 iTerm2/DynamicProfiles/
 ├── scripts/AutoLaunch/    # Python API 腳本，連結到 iTerm2/Scripts/AutoLaunch/，隨 iTerm2 啟動
 ├── scripts/lib/           # AutoLaunch 腳本共用的模組（不會被連結、不會自動執行）
+├── scripts/agy/           # agy 的自訂 statusLine 指令（在 agy 裡手動設定，不會被連結）
 ├── colors/                # 配色檔 .itermcolors（手動匯入）
 ├── backgrounds/           # 背景圖，整個資料夾連結到 iTerm2/itermcraft-backgrounds
 │   └── private/           # 私人圖片，不進 Git
@@ -63,22 +64,41 @@ iTerm2 3.7 起內建 [Session Status](https://iterm2.com/documentation-session-s
 - 2026-12-11 實測（iTerm2 3.7.9）：組織設了 `allowManagedHooksOnly`、`settings.json` 裡官方整合的 `cc-status` hooks 不會執行，也沒有任何自製腳本，Claude Code 的 `working`／`waiting` 狀態仍會正確顯示，不需要自己偵測。
 - 曾做過自製偵測腳本 `agent_monitor.py`，確認內建功能可用後已移除（見 Git 歷史）。
 
-### claude_panel.py：Toolbelt 的 Claude 面板
+### usage_panel.py：Toolbelt 的 Claude／agy 用量面板
 
-在 Toolbelt 側欄顯示 Claude 訂閱的 **5 小時／7 天用量**，以及**目前焦點 pane** 裡 Claude Code 的 **context 用量**。
+依**目前焦點 pane** 在跑的工具切換內容，只顯示該工具的用量：
 
-- **開啟**：`⌘⇧B` 打開 Toolbelt，從選單 **Toolbelt** 勾選 **Claude**。
+| pane 在跑 | 顯示 |
+|---|---|
+| Claude Code | Claude 訂閱的 **5 小時／7 天用量** + 該 pane 的 **context 用量** |
+| agy（Antigravity CLI） | 目前所用模型那一組（Gemini 或 Claude and GPT）的 **5 小時／7 天額度** + 該 pane 的 **context 用量**（需設定 statusLine，見下方） |
+| 其他 | 不顯示用量 |
+
+Claude Code 透過 `agy -p` 把 agy 當子代理呼叫時，前景仍是 Claude Code，所以顯示 Claude。
+
+- **開啟**：`⌘⇧B` 打開 Toolbelt，從選單 **Toolbelt** 勾選 **Usage**。
 - **顯示**：
-  - 訂閱用量：5 小時與 7 天（所有模型）的使用率進度條與重置時間。按「更新」會立即重新讀取；底下可展開完整 `/usage` 報告，包含近 24 小時／7 天的 token 主要花在哪裡。
-  - 目前 pane 的 context：模型、使用率、已用／上限 token，Claude 正在工作時標示 `⚙︎ 工作中`。切換 pane 後約 2 秒內更新。
+  - 用量：5 小時與 7 天的使用率進度條與重置時間（agy 回報的是剩餘比例，換算成已用比例，跟 Claude 一致）。按「更新」會立即重新讀取目前工具的用量；底下可展開完整 `/usage` 報告，Claude 的報告包含近 24 小時／7 天的 token 主要花在哪裡。
+  - 目前 pane 的 context：模型、使用率、已用／上限 token，正在工作時標示 `⚙︎ 工作中`。切換 pane 後約 2 秒內更新。
   - 顏色：綠色未滿 50%、黃色 50% 以上、紅色 80% 以上。
 - **原理**：
   - 5h／7d：每 5 分鐘在背景跑一次 `claude -p /usage` 並解析輸出（`scripts/lib/claude_usage.py`）。`/usage` 是本機指令，不會呼叫模型、不耗 token（已實測：連跑兩次，request 計數不變）。iTerm2 內建的 AI Usage 元件只顯示週用量，會丟掉 `Current session` 那行，所以另外做。
-  - context：由 pane 前景程式的 PID 對到 `~/.claude/sessions/<pid>.json`，再讀 `~/.claude/projects/*/<sessionId>.jsonl` 最後一則主對話回覆的 usage（`scripts/lib/claude_context.py`）。
+  - agy：每 5 分鐘在背景跑一次 `agy -p /usage --output-format json`，讀 `command.data.groups[].buckets[]`（`scripts/lib/agy_usage.py`）。同樣不耗 token（已實測：`num_turns` 0、`total_tokens` 0、沒有建立 conversation）。執行檔除了 PATH 也會找 `~/.antigravity/antigravity/bin`。
+  - 判斷 pane：先找 Claude Code 的 session 檔；找不到時，前景程式名稱（iTerm2 的 `jobName`）或其子程序是 `agy` 就當成 agy。
+  - 兩邊的背景輪詢骨架共用 `scripts/lib/usage_poll.py`。
+  - Claude 的 context：由 pane 前景程式的 PID 對到 `~/.claude/sessions/<pid>.json`，再讀 `~/.claude/projects/*/<sessionId>.jsonl` 最後一則主對話回覆的 usage（`scripts/lib/claude_context.py`）。
+  - agy 的額度分組：`/usage` 每組附有模型清單，拿 statusLine 回報的模型名稱（去掉 `(Medium)` 這類思考強度）比對，只顯示該組；還不知道模型或比對不到時顯示全部。
+  - agy 的 context：agy 不會留下以 PID 命名的 session 檔，改由自訂 statusLine 指令 `scripts/agy/statusline.py` 接收 agy 傳來的 JSON，以父程序（即 agy）的 PID 寫一份精簡快取到 `~/Library/Caches/itermcraft/agy-statusline/<pid>.json`，面板再用 pane 的 PID 讀回（`scripts/lib/agy_context.py`）。快取只留模型、context 數字與狀態，payload 裡的 email 等不會寫入；已結束的 agy 留下的檔案會自動清掉。
   - 面板本身是只聽 `127.0.0.1` 的小型 HTTP server，網址帶每次啟動隨機產生的 token，再用 `async_register_web_view_tool` 註冊成 Toolbelt 工具。
-  - 都不需要 hook 或 statusLine，組織鎖住也能用。
-- **環境變數**：`ITERMCRAFT_USAGE_REFRESH`（5h／7d 更新間隔秒數，預設 300）、`ITERMCRAFT_CONTEXT_WINDOW`（手動指定 context 上限，預設依模型判斷：4.6 之後 1M，更舊 200K）。
-- **`scripts/lib/`**：面板共用的模組，`install.sh` 不會把它連進 AutoLaunch，所以不會被 iTerm2 當成獨立腳本執行；`claude_panel.py` 透過軟連結的實際路徑找到它。
+  - Claude 那邊不需要 hook 或 statusLine，組織鎖住也能用。
+- **環境變數**：`ITERMCRAFT_USAGE_REFRESH`（Claude 與 agy 用量的更新間隔秒數，預設 300）、`ITERMCRAFT_CONTEXT_WINDOW`（手動指定 context 上限，預設依模型判斷：4.6 之後 1M，更舊 200K）。
+- **agy 的 statusLine 設定**（agy context 才需要）：在 agy 裡執行一次
+  ```
+  /statusline <專案路徑>/scripts/agy/statusline.py
+  ```
+  設定會寫進 `~/.gemini/antigravity-cli/settings.json` 的 `statusLine`。這個指令會取代 agy 內建的狀態列，改成顯示 `模型 · ctx 已用/上限 (百分比)`；想保留內建狀態列的話，在 `statusLine` 裡加上 `"stack_with_default": true`，兩者會上下並列。`/statusline delete` 可恢復內建狀態列。注意 print 模式（`agy -p`）不會執行 statusLine。
+- **`scripts/lib/`**：面板共用的模組，`install.sh` 不會把它連進 AutoLaunch，所以不會被 iTerm2 當成獨立腳本執行；`usage_panel.py` 透過軟連結的實際路徑找到它。
 - **限制**：
-  - `/usage` 的文字格式與 Claude Code 的 transcript 格式都不是公開 API，改版後可能失效，失效時面板會顯示錯誤，細節看 **Scripts → Manage → Console**。
+  - agy 的 context 在 agy 重畫狀態列時才更新；沒設 statusLine 時面板會提示。
+  - Claude `/usage` 的文字格式、agy `/usage` 與 statusLine 的 JSON 結構、Claude Code 的 transcript 格式都不是公開 API，改版後可能失效，失效時面板會顯示錯誤，細節看 **Scripts → Manage → Console**。
   - context 在每則回覆後才更新，`/compact` 後要等下一則回覆。

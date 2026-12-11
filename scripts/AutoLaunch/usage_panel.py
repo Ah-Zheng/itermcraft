@@ -1,11 +1,16 @@
 #!/usr/bin/env python3
-"""iTerm2 Toolbelt 面板：Claude 訂閱 5 小時／7 天用量 + 目前 pane 的 context 用量。
+"""iTerm2 Toolbelt 面板：依目前焦點 pane 在跑的工具，顯示 Claude Code 或 agy 的用量。
 
-- 5h／7d：每 5 分鐘在背景跑一次 `claude -p /usage`（不耗 token，見 lib/claude_usage.py）
-- context：追蹤目前焦點所在的 pane，讀該 pane 裡 Claude Code 的 transcript（見 lib/claude_context.py）
+- 追蹤目前焦點所在的 pane：
+  - Claude Code → Claude 訂閱的 5 小時／7 天用量 + 該 pane 的 context 用量
+  - agy（Antigravity CLI）→ agy 各模型分組的 5 小時／7 天額度 + 該 pane 的 context 用量
+  - 兩者都不是 → 不顯示用量
+- 兩邊的用量都每 5 分鐘在背景更新一次，都不耗 token（見 lib/claude_usage.py、lib/agy_usage.py）
+- context：Claude 讀該 pane 的 transcript（見 lib/claude_context.py）；
+  agy 讀 statusLine 指令留下的快取（見 lib/agy_context.py、scripts/agy/statusline.py）
 - 面板是一個只聽 127.0.0.1 的小型 HTTP server，網址帶隨機 token，再註冊成 Toolbelt 的網頁工具
 
-開啟：⌘⇧B 打開 Toolbelt，從選單 Toolbelt 勾選「Claude」。
+開啟：⌘⇧B 打開 Toolbelt，從選單 Toolbelt 勾選「Usage」。
 環境變數：
   ITERMCRAFT_USAGE_REFRESH   5h／7d 更新間隔（秒），預設 300
   ITERMCRAFT_CONTEXT_WINDOW  手動指定 context 上限（預設依模型自動判斷）
@@ -20,11 +25,13 @@ import sys
 # 本檔透過軟連結放在 iTerm2 的 AutoLaunch，共用模組在專案的 scripts/lib
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.realpath(__file__)), "..", "lib"))
 
+import agy_context  # noqa: E402
+import agy_usage  # noqa: E402
 import claude_context  # noqa: E402
 import claude_usage  # noqa: E402
 
-TOOL_NAME = "Claude"
-TOOL_ID = "com.itermcraft.claude-panel"
+TOOL_NAME = "Usage"
+TOOL_ID = "com.itermcraft.usage-panel"
 WINDOW_OVERRIDE = claude_context.parse_window(os.environ.get("ITERMCRAFT_CONTEXT_WINDOW", ""))
 
 PAGE = r"""<!DOCTYPE html>
@@ -44,6 +51,7 @@ PAGE = r"""<!DOCTYPE html>
   .fill { height: 100%; border-radius: 3px; width: 0; transition: width .3s; }
   .sub { color: var(--muted); font-size: 11px; }
   .item { margin-bottom: 10px; }
+  .group { margin: 2px 0 6px; }
   .msg { color: var(--muted); }
   .error { color: var(--danger); white-space: pre-wrap; }
   .busy { color: var(--warn); }
@@ -52,18 +60,21 @@ PAGE = r"""<!DOCTYPE html>
   pre { white-space: pre-wrap; font: 11px Menlo, monospace; margin: 6px 0 0; }
 </style></head>
 <body>
-<section>
-  <h2>訂閱用量</h2>
+<p id="none" class="msg" hidden>這個 pane 沒有在跑 Claude Code 或 agy</p>
+<section id="usage-section">
+  <h2 id="usage-title">用量</h2>
   <div id="usage"><p class="msg">讀取中…</p></div>
   <div class="row sub"><span id="updated"></span><button id="refresh">更新</button></div>
 </section>
-<section>
+<section id="context-section" hidden>
   <h2>目前 pane 的 Context</h2>
-  <div id="context"><p class="msg">讀取中…</p></div>
+  <div id="context"></div>
 </section>
-<section><details><summary>完整 /usage 報告</summary><pre id="report"></pre></details></section>
+<section id="report-section"><details><summary>完整 /usage 報告</summary><pre id="report"></pre></details></section>
 <script>
 const $ = (id) => document.getElementById(id);
+const TITLES = { claude: "Claude 訂閱用量", agy: "agy 額度用量" };
+let tool = null;
 const color = (p) => p >= 80 ? "var(--danger)" : p >= 50 ? "var(--warn)" : "var(--ok)";
 
 function el(tag, cls, text) {
@@ -89,9 +100,11 @@ function meter(label, pct, sub) {
 function renderUsage(u) {
   const box = $("usage");
   box.replaceChildren();
-  if (u.session) box.append(meter("5 小時", u.session.pct, u.session.reset ? "重置：" + u.session.reset : ""));
-  if (u.week) box.append(meter("7 天（所有模型）", u.week.pct, u.week.reset ? "重置：" + u.week.reset : ""));
-  if (!u.session && !u.week) box.append(el("p", u.error ? "error" : "msg", u.error || "第一次讀取中，約需數秒…"));
+  for (const g of u.groups) {
+    if (g.name) box.append(el("div", "label group", g.name));
+    for (const m of g.meters) box.append(meter(m.label, m.pct, m.reset ? "重置：" + m.reset : ""));
+  }
+  if (!u.groups.length) box.append(el("p", u.error ? "error" : "msg", u.error || "第一次讀取中，約需數秒…"));
   else if (u.error) box.append(el("p", "error", "最近一次更新失敗：" + u.error));
 
   let text = "";
@@ -102,14 +115,19 @@ function renderUsage(u) {
   if (u.refreshing) text = "更新中…";
   $("updated").textContent = text;
   $("report").textContent = u.report || "";
+  $("report-section").hidden = !u.report;
 }
 
 function renderContext(c) {
   const box = $("context");
   box.replaceChildren();
-  if (!c) { box.append(el("p", "msg", "這個 pane 沒有在跑 Claude Code")); return; }
+  if (!c) return;
+  if (c.missing) {
+    box.append(el("p", "msg", "agy 還沒回報 context：需要設定 statusLine（見 README），設定後等狀態列重畫一次"));
+    return;
+  }
   if (c.pct === undefined) {
-    box.append(el("p", "msg", c.busy ? "Claude 工作中，還沒有用量資料" : "還沒有用量資料（等第一則回覆）"));
+    box.append(el("p", "msg", c.busy ? "工作中，還沒有用量資料" : "還沒有用量資料（等第一則回覆）"));
     return;
   }
   box.append(meter(c.model_name, c.pct, c.tokens_text + " / " + c.window_text));
@@ -120,6 +138,12 @@ async function tick() {
   try {
     const r = await fetch("data", { cache: "no-store" });
     const d = await r.json();
+    tool = d.tool;
+    $("none").hidden = !!tool;
+    $("usage-section").hidden = !tool;
+    $("context-section").hidden = false;
+    if (!tool) { $("report-section").hidden = true; return; }
+    $("usage-title").textContent = TITLES[tool];
     renderUsage(d.usage);
     renderContext(d.context);
   } catch (e) {
@@ -128,8 +152,9 @@ async function tick() {
 }
 
 $("refresh").onclick = async () => {
+  if (!tool) return;
   $("updated").textContent = "更新中…";
-  await fetch("refresh", { method: "POST" });
+  await fetch("refresh/" + tool, { method: "POST" });
   tick();
 };
 tick();
@@ -143,7 +168,7 @@ class PanelServer:
     """只聽 127.0.0.1 的極簡 HTTP server。所有路徑都要帶隨機 token 前綴。
 
     get_data：async 函式，回傳要給頁面的 dict
-    on_refresh：一般函式，觸發立即更新
+    on_refresh：一般函式，參數是工具名稱（claude／agy），觸發該工具立即更新
     """
 
     def __init__(self, get_data, on_refresh):
@@ -187,8 +212,8 @@ class PanelServer:
         if method == "GET" and name == "data":
             data = await self.get_data()
             return "200 OK", "application/json; charset=utf-8", json.dumps(data, ensure_ascii=False).encode("utf-8")
-        if method == "POST" and name == "refresh":
-            self.on_refresh()
+        if method == "POST" and name.startswith("refresh/"):
+            self.on_refresh(name[len("refresh/"):])
             return "204 No Content", "text/plain; charset=utf-8", b""
         return "404 Not Found", "text/plain; charset=utf-8", b"not found"
 
@@ -196,7 +221,7 @@ class PanelServer:
 def main():
     import iterm2
 
-    usage = claude_usage.UsageState()
+    usages = {"claude": claude_usage.UsageState(), "agy": agy_usage.AgyUsageState()}
     focus = {"session_id": None}
 
     async def run(connection):
@@ -205,24 +230,37 @@ def main():
         if window and window.current_tab and window.current_tab.current_session:
             focus["session_id"] = window.current_tab.current_session.session_id
 
-        async def current_context():
+        async def current_pane():
+            """回傳 (工具名稱, context)：claude 優先（agy 被 Claude Code 當子代理呼叫時仍算 claude）。"""
             session = app.get_session_by_id(focus["session_id"]) if focus["session_id"] else None
             if not session:
-                return None
+                return None, None
             job_pid = claude_context.to_pid(await session.async_get_variable("jobPid"))
             shell_pid = claude_context.to_pid(await session.async_get_variable("pid"))
-            return claude_context.context_info(job_pid, shell_pid, WINDOW_OVERRIDE)
+            context = claude_context.context_info(job_pid, shell_pid, WINDOW_OVERRIDE)
+            if context is not None:
+                return "claude", context
+            job_name = await session.async_get_variable("jobName")
+            agy_pid = agy_usage.find_agy_pid(job_pid, shell_pid, job_name, claude_context.child_pids)
+            if agy_pid:
+                return "agy", agy_context.context_info(agy_pid)
+            return None, None
 
         async def get_data():
             try:
-                context = await current_context()
+                tool, context = await current_pane()
             except Exception as error:
-                print("讀取 context 失敗 session={!r}: {!r}".format(focus["session_id"], error))
-                context = None
-            return {"usage": usage.snapshot(), "context": context}
+                print("判斷 pane 失敗 session={!r}: {!r}".format(focus["session_id"], error))
+                tool, context = None, None
+            usage = usages[tool].snapshot() if tool else None
+            if tool == "agy" and context:
+                # agy 的額度分好幾組，只顯示這個 pane 目前所用模型的那一組
+                usage["groups"] = agy_usage.groups_for_model(usage["groups"], context.get("model_name"))
+            return {"tool": tool, "usage": usage, "context": context}
 
-        def on_refresh():
-            asyncio.get_running_loop().create_task(usage.refresh())
+        def on_refresh(tool):
+            if tool in usages:
+                asyncio.get_running_loop().create_task(usages[tool].refresh())
 
         async def track_focus():
             async with iterm2.FocusMonitor(connection) as monitor:
@@ -236,7 +274,8 @@ def main():
         await iterm2.tool.async_register_web_view_tool(connection, TOOL_NAME, TOOL_ID, False, panel.url)
 
         loop = asyncio.get_running_loop()
-        loop.create_task(usage.poll_forever())
+        for state in usages.values():
+            loop.create_task(state.poll_forever())
         loop.create_task(track_focus())
 
     iterm2.run_forever(run)
