@@ -3,6 +3,7 @@
     {
       "Name": "itermcraft",
       "Guid": "0ECDE876-4BE5-491A-9967-D620336C55F1",
+      "Normal Font": "MesloLGS-NF-Regular 16",
       "Triggers": [
         {
           "action": "iTermEnterWorkgroupTrigger",
@@ -55,7 +56,7 @@
               "layout advanced configuration dictionary value": {
                 "algorithm": 0,
                 "remove empty components": false,
-                "font": ".AppleSystemUIFont 12",
+                "font": ".AppleSystemUIFont 14",
                 "auto-rainbow style": 0,
                 "draw separator between status bar and terminal": false
               }
@@ -65,7 +66,7 @@
         "advanced configuration": {
           "algorithm": 0,
           "remove empty components": false,
-          "font": ".SFNS-Regular 12",
+          "font": ".SFNS-Regular 14",
           "auto-rainbow style": 0,
           "draw separator between status bar and terminal": false
         }
