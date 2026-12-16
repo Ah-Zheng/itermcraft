@@ -76,11 +76,13 @@ itermcraft/
 |---|---|
 | Claude Code | 5 小時／7 天用量 + context 用量 |
 | agy | 各模型組的 5 小時／7 天額度（使用中的排最前）+ context 用量 |
+| Codex | ChatGPT 訂閱的 5 小時／7 天額度（沒有 context 用量） |
 | 其他 | 不顯示 |
 
 - **開啟**：`⌘⇧B` → **Toolbelt** 選單勾選 **Usage**。
 - **顏色**：綠 < 50%、黃 ≥ 50%、紅 ≥ 80%。
-- **更新**：每 5 分鐘背景跑 `claude -p /usage`、`agy -p /usage --output-format json`（本機指令，不耗 token）；也可按「更新」立即重讀。
+- **更新**：每 5 分鐘背景跑 `claude -p /usage`、`agy -p /usage --output-format json`、`codex app-server`（JSON-RPC `account/rateLimits/read`）（都是本機或帳號查詢，不耗 token）；也可按「更新」立即重讀。
+- **Codex**：只支援 ChatGPT 登入（API key 登入沒有訂閱額度，會顯示錯誤）。有多組額度時，主要的 `codex` 排最前面。
 - **Claude context**：從 `~/.claude/sessions/<pid>.json` 找到 session，讀 transcript 最後一則回覆的 usage。不需 hook 或 statusLine。
 - **agy context**：靠 `scripts/agy/statusline.py` 把精簡資訊（不含 email 等）寫到 `~/Library/Caches/itermcraft/agy-statusline/<pid>.json`。`install.sh` 會自動設定；手動設定則在 agy 執行：
   ```
@@ -88,6 +90,6 @@ itermcraft/
   ```
   這會取代 agy 內建狀態列；想並列就在 `statusLine` 加 `"stack_with_default": true`，`/statusline delete` 可還原。`agy -p` 不會執行 statusLine。
 - **環境變數**：`ITERMCRAFT_USAGE_REFRESH`（更新秒數，預設 300）、`ITERMCRAFT_CONTEXT_WINDOW`（手動指定 context 上限，預設依模型判斷）。
-- **限制**：`/usage` 文字格式、agy 的 JSON、Claude transcript 都不是公開 API，改版可能失效（面板會顯示錯誤，細節看 Console）。修法：把新版輸出存進 `tests/fixtures/`、在 `tests/test_usage_parsers.py` 加預期值，跑 `python3 -m unittest discover tests` 修到全過。
+- **限制**：`/usage` 文字格式、agy 的 JSON、Codex app-server 協定、Claude transcript 都不是公開 API，改版可能失效（面板會顯示錯誤，細節看 Console）。修法：把新版輸出存進 `tests/fixtures/`（Codex 的回應先刪掉 `accountId` 再存）、在 `tests/test_usage_parsers.py` 加預期值，跑 `python3 -m unittest discover tests` 修到全過。
 
 參考：[Dynamic Profiles](https://iterm2.com/documentation-dynamic-profiles.html) · [Python API](https://iterm2.com/python-api/)

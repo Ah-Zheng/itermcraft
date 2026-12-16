@@ -12,11 +12,10 @@
 """
 
 import json
-import os
 import re
-import subprocess
 from datetime import datetime
 
+from pane_proc import find_cli_pid
 from usage_poll import PolledUsage, UsageError
 
 WINDOW_LABELS = {"5h": "5 小時", "weekly": "7 天"}
@@ -106,37 +105,6 @@ class AgyUsageState(PolledUsage):
         return groups, report.strip()
 
 
-def _process_args(pids):
-    """依 pids 的順序回傳各自的指令列；已結束的程序回傳空字串。"""
-    try:
-        out = subprocess.run(
-            ["/bin/ps", "-o", "pid=,args=", "-p", ",".join(str(p) for p in pids)],
-            capture_output=True, text=True, timeout=1,
-        ).stdout
-    except (OSError, subprocess.SubprocessError):
-        return ["" for _ in pids]
-    found = {}
-    for line in out.splitlines():
-        pid, _, args = line.strip().partition(" ")
-        if pid.isdigit():
-            found[int(pid)] = args.strip()
-    return [found.get(pid, "") for pid in pids]
-
-
 def find_agy_pid(job_pid, shell_pid, job_name, child_pids):
-    """回傳 pane 裡 agy 的 PID：前景程式本身是 agy，或是包了一層啟動器時它的子程序是 agy。
-
-    不是 agy 就回傳 None。child_pids：回傳某 PID 子程序清單的函式（沿用 claude_context.child_pids）。
-    """
-    if not job_pid:
-        return None
-    if os.path.basename(job_name or "") == "agy":
-        return job_pid
-    if job_pid == shell_pid:
-        return None
-    pids = [job_pid] + child_pids(job_pid)
-    for pid, args in zip(pids, _process_args(pids)):
-        parts = args.split()
-        if parts and os.path.basename(parts[0]) == "agy":
-            return pid
-    return None
+    """回傳 pane 裡 agy 的 PID；不是 agy 就回傳 None。"""
+    return find_cli_pid("agy", job_pid, shell_pid, job_name, child_pids)

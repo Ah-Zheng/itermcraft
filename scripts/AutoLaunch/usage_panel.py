@@ -1,11 +1,12 @@
 #!/usr/bin/env python3
-"""iTerm2 Toolbelt 面板：依目前焦點 pane 在跑的工具，顯示 Claude Code 或 agy 的用量。
+"""iTerm2 Toolbelt 面板：依目前焦點 pane 在跑的工具，顯示 Claude Code、agy 或 Codex 的用量。
 
 - 追蹤目前焦點所在的 pane：
   - Claude Code → Claude 訂閱的 5 小時／7 天用量 + 該 pane 的 context 用量
   - agy（Antigravity CLI）→ agy 各模型分組的 5 小時／7 天額度 + 該 pane 的 context 用量
-  - 兩者都不是 → 不顯示用量
-- 兩邊的用量都每 5 分鐘在背景更新一次，都不耗 token（見 lib/claude_usage.py、lib/agy_usage.py）
+  - Codex → ChatGPT 訂閱的 5 小時／7 天額度（沒有 context 用量）
+  - 都不是 → 不顯示用量
+- 各工具的用量都每 5 分鐘在背景更新一次，都不耗 token（見 lib/claude_usage.py、lib/agy_usage.py、lib/codex_usage.py）
 - context：Claude 讀該 pane 的 transcript（見 lib/claude_context.py）；
   agy 讀 statusLine 指令留下的快取（見 lib/agy_context.py、scripts/agy/statusline.py）
 - 面板是一個只聽 127.0.0.1 的小型 HTTP server，網址帶隨機 token，再註冊成 Toolbelt 的網頁工具
@@ -29,6 +30,8 @@ import agy_context  # noqa: E402
 import agy_usage  # noqa: E402
 import claude_context  # noqa: E402
 import claude_usage  # noqa: E402
+import codex_usage  # noqa: E402
+import pane_proc  # noqa: E402
 
 TOOL_NAME = "Usage"
 TOOL_ID = "com.itermcraft.usage-panel"
@@ -62,7 +65,7 @@ PAGE = r"""<!DOCTYPE html>
   pre { white-space: pre-wrap; font: 11px Menlo, monospace; margin: 6px 0 0; }
 </style></head>
 <body>
-<p id="none" class="msg" hidden>這個 pane 沒有在跑 Claude Code 或 agy</p>
+<p id="none" class="msg" hidden>這個 pane 沒有在跑 Claude Code、agy 或 Codex</p>
 <section id="usage-section">
   <h2 id="usage-title">用量</h2>
   <div id="usage"><p class="msg">讀取中…</p></div>
@@ -75,7 +78,7 @@ PAGE = r"""<!DOCTYPE html>
 <section id="report-section"><details><summary>完整 /usage 報告</summary><pre id="report"></pre></details></section>
 <script>
 const $ = (id) => document.getElementById(id);
-const TITLES = { claude: "Claude 訂閱用量", agy: "agy 額度用量" };
+const TITLES = { claude: "Claude 訂閱用量", agy: "agy 額度用量", codex: "Codex 額度用量" };
 let tool = null;
 const color = (p) => p >= 80 ? "var(--danger)" : p >= 50 ? "var(--warn)" : "var(--ok)";
 
@@ -147,7 +150,7 @@ async function tick() {
     tool = d.tool;
     $("none").hidden = !!tool;
     $("usage-section").hidden = !tool;
-    $("context-section").hidden = !tool;
+    $("context-section").hidden = !tool || !d.context;
     if (!tool) { $("report-section").hidden = true; $("context").replaceChildren(); return; }
     $("usage-title").textContent = TITLES[tool];
     renderUsage(d.usage);
@@ -174,7 +177,7 @@ class PanelServer:
     """只聽 127.0.0.1 的極簡 HTTP server。所有路徑都要帶隨機 token 前綴。
 
     get_data：async 函式，回傳要給頁面的 dict
-    on_refresh：一般函式，參數是工具名稱（claude／agy），觸發該工具立即更新
+    on_refresh：一般函式，參數是工具名稱（claude／agy／codex），觸發該工具立即更新
     """
 
     def __init__(self, get_data, on_refresh):
@@ -227,7 +230,8 @@ class PanelServer:
 def main():
     import iterm2
 
-    usages = {"claude": claude_usage.UsageState(), "agy": agy_usage.AgyUsageState()}
+    usages = {"claude": claude_usage.UsageState(), "agy": agy_usage.AgyUsageState(),
+              "codex": codex_usage.CodexUsageState()}
     focus = {"session_id": None}
 
     async def run(connection):
@@ -237,7 +241,7 @@ def main():
             focus["session_id"] = window.current_tab.current_session.session_id
 
         async def current_pane():
-            """回傳 (工具名稱, context)：claude 優先（agy 被 Claude Code 當子代理呼叫時仍算 claude）。"""
+            """回傳 (工具名稱, context)；沒有 context 的工具回傳 None。claude 優先（agy 被 Claude Code 當子代理呼叫時仍算 claude）。"""
             session = app.get_session_by_id(focus["session_id"]) if focus["session_id"] else None
             if not session:
                 return None, None
@@ -250,6 +254,8 @@ def main():
             agy_pid = agy_usage.find_agy_pid(job_pid, shell_pid, job_name, claude_context.child_pids)
             if agy_pid:
                 return "agy", agy_context.context_info(agy_pid)
+            if pane_proc.find_cli_pid("codex", job_pid, shell_pid, job_name, claude_context.child_pids):
+                return "codex", None  # Codex 只顯示額度，沒有 context
             return None, None
 
         async def get_data():
