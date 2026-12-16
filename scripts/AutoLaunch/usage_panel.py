@@ -4,11 +4,12 @@
 - 追蹤目前焦點所在的 pane：
   - Claude Code → Claude 訂閱的 5 小時／7 天用量 + 該 pane 的 context 用量
   - agy（Antigravity CLI）→ agy 各模型分組的 5 小時／7 天額度 + 該 pane 的 context 用量
-  - Codex → ChatGPT 訂閱的 5 小時／7 天額度（沒有 context 用量）
+  - Codex → ChatGPT 訂閱的 5 小時／7 天額度 + 該 pane 的 context 用量
   - 都不是 → 不顯示用量
 - 各工具的用量都每 5 分鐘在背景更新一次，都不耗 token（見 lib/claude_usage.py、lib/agy_usage.py、lib/codex_usage.py）
 - context：Claude 讀該 pane 的 transcript（見 lib/claude_context.py）；
-  agy 讀 statusLine 指令留下的快取（見 lib/agy_context.py、scripts/agy/statusline.py）
+  agy 讀 statusLine 指令留下的快取（見 lib/agy_context.py、scripts/agy/statusline.py）；
+  Codex 讀該 pane 的 codex 開著的 rollout 檔尾（見 lib/codex_context.py）
 - 面板是一個只聽 127.0.0.1 的小型 HTTP server，網址帶隨機 token，再註冊成 Toolbelt 的網頁工具
 
 開啟：⌘⇧B 打開 Toolbelt，從選單 Toolbelt 勾選「Usage」。
@@ -30,6 +31,7 @@ import agy_context  # noqa: E402
 import agy_usage  # noqa: E402
 import claude_context  # noqa: E402
 import claude_usage  # noqa: E402
+import codex_context  # noqa: E402
 import codex_usage  # noqa: E402
 import pane_proc  # noqa: E402
 
@@ -241,7 +243,7 @@ def main():
             focus["session_id"] = window.current_tab.current_session.session_id
 
         async def current_pane():
-            """回傳 (工具名稱, context)；沒有 context 的工具回傳 None。claude 優先（agy 被 Claude Code 當子代理呼叫時仍算 claude）。"""
+            """回傳 (工具名稱, context)；pane 裡沒有工具時回傳 (None, None)。claude 優先（agy 被 Claude Code 當子代理呼叫時仍算 claude）。"""
             session = app.get_session_by_id(focus["session_id"]) if focus["session_id"] else None
             if not session:
                 return None, None
@@ -254,8 +256,9 @@ def main():
             agy_pid = agy_usage.find_agy_pid(job_pid, shell_pid, job_name, claude_context.child_pids)
             if agy_pid:
                 return "agy", agy_context.context_info(agy_pid)
-            if pane_proc.find_cli_pid("codex", job_pid, shell_pid, job_name, claude_context.child_pids):
-                return "codex", None  # Codex 只顯示額度，沒有 context
+            codex_pid = pane_proc.find_cli_pid("codex", job_pid, shell_pid, job_name, claude_context.child_pids)
+            if codex_pid:
+                return "codex", codex_context.context_info(codex_pid)
             return None, None
 
         async def get_data():

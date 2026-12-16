@@ -76,7 +76,7 @@ itermcraft/
 |---|---|
 | Claude Code | 5 小時／7 天用量 + context 用量 |
 | agy | 各模型組的 5 小時／7 天額度（使用中的排最前）+ context 用量 |
-| Codex | ChatGPT 訂閱的 5 小時／7 天額度（沒有 context 用量） |
+| Codex | ChatGPT 訂閱的 5 小時／7 天額度 + context 用量 |
 | 其他 | 不顯示 |
 
 - **開啟**：`⌘⇧B` → **Toolbelt** 選單勾選 **Usage**。
@@ -84,6 +84,7 @@ itermcraft/
 - **更新**：每 5 分鐘背景跑 `claude -p /usage`、`agy -p /usage --output-format json`、`codex app-server`（JSON-RPC `account/rateLimits/read`）（都是本機或帳號查詢，不耗 token）；也可按「更新」立即重讀。
 - **Codex**：只支援 ChatGPT 登入（API key 登入沒有訂閱額度，會顯示錯誤）。有多組額度時，主要的 `codex` 排最前面。
 - **Claude context**：從 `~/.claude/sessions/<pid>.json` 找到 session，讀 transcript 最後一則回覆的 usage。不需 hook 或 statusLine。
+- **Codex context**：用 `lsof` 找出該 pane 的 codex 開著的 `~/.codex/sessions/**/rollout-*.jsonl`，讀檔尾最後一筆 `token_count`（`last_token_usage.total_tokens` ÷ `model_context_window`，先各扣 12k 固定開銷，與 `/status` 的「N% left」一致）。不需設定。
 - **agy context**：靠 `scripts/agy/statusline.py` 把精簡資訊（不含 email 等）寫到 `~/Library/Caches/itermcraft/agy-statusline/<pid>.json`。`install.sh` 會自動設定；手動設定則在 agy 執行：
   ```
   /statusline <專案路徑>/scripts/agy/statusline.py

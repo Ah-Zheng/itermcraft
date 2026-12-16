@@ -21,6 +21,7 @@ sys.path.insert(0, os.path.join(HERE, "..", "scripts", "lib"))
 
 from agy_usage import AgyUsageState  # noqa: E402
 from claude_usage import UsageState, parse_usage  # noqa: E402
+import codex_context  # noqa: E402
 from codex_usage import CodexUsageState, window_label  # noqa: E402
 from usage_poll import UsageError  # noqa: E402
 
@@ -119,7 +120,7 @@ class CodexUsageTest(unittest.TestCase):
                 self.assertIn("team", report)
 
     def test_every_fixture_has_a_case(self):
-        files = {f for f in os.listdir(FIXTURES) if f.startswith("codex-")}
+        files = {f for f in os.listdir(FIXTURES) if f.startswith("codex-") and f.endswith(".json")}
         self.assertEqual(files, set(CODEX_CASES))
 
     def test_multiple_limits_main_first_and_named(self):
@@ -145,6 +146,42 @@ class CodexUsageTest(unittest.TestCase):
         with self.assertRaises(UsageError) as ctx:
             CodexUsageState().parse(json.dumps({"accountId": "secret-id", "rateLimits": None}))
         self.assertNotIn("secret-id", str(ctx.exception))
+
+
+class CodexContextTest(unittest.TestCase):
+    def test_rollout_fixture(self):
+        tokens, window, model, busy = codex_context.parse_tail(read("codex-rollout-0.178.0.jsonl"))
+        self.assertEqual((tokens, window, model, busy), (17559, 258400, "gpt-6.3-astra", False))
+
+    def test_busy_when_last_state_is_task_started(self):
+        lines = read("codex-rollout-0.178.0.jsonl").splitlines()
+        text = "\n".join(lines[:3])  # 少了 task_complete
+        self.assertTrue(codex_context.parse_tail(text)[3])
+
+    def test_uses_latest_token_count(self):
+        def count(total):
+            return json.dumps({"type": "event_msg", "payload": {"type": "token_count", "info": {
+                "last_token_usage": {"total_tokens": total}, "model_context_window": 1000}}})
+        self.assertEqual(codex_context.parse_tail("\n".join([count(100), count(300)]))[0], 300)
+
+    def test_no_token_count_or_garbage(self):
+        self.assertEqual(codex_context.parse_tail("not json\n[1]\n{}\n"), (None, None, None, False))
+
+    def test_used_percent_matches_status_left(self):
+        # /status 實測：17.6k used / 258k → 98% left
+        self.assertEqual(100 - codex_context.used_percent(17559, 258400), 98)
+        self.assertEqual([codex_context.used_percent(t, 258400) for t in (0, 12000, 258400, 999999)], [0, 0, 100, 100])
+
+    def test_context_info_formats_percent(self):
+        path = os.path.join(FIXTURES, "codex-rollout-0.178.0.jsonl")
+        original = codex_context.find_rollout
+        codex_context.find_rollout = lambda pid: path
+        try:
+            info = codex_context.context_info(1)
+        finally:
+            codex_context.find_rollout = original
+        self.assertEqual((info["pct"], info["tokens_text"], info["window_text"], info["model_name"]),
+                         (2, "18k", "258k", "gpt-6.3-astra"))
 
 
 if __name__ == "__main__":
